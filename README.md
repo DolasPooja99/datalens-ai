@@ -4,29 +4,23 @@ An autonomous data analytics agent built with Claude AI and Streamlit. Upload an
 
 ## Screenshots
 
-### Chat — natural language queries with auto-generated charts
-![Chat with chart](screenshots/chat-chart.png)
-
-### Chat — structured table answers
+### Chat — structured table answers with key insights
 ![Chat with table](screenshots/chat-table.png)
 
-### Data Profile — correlation heatmap
-![Correlation heatmap](screenshots/data-profile-correlation.png)
+### Chat — connected to PostgreSQL remote database
+![PostgreSQL chat](screenshots/chat-postgresql.png)
 
-### Data Profile — table selector
-![Data profile tables](screenshots/data-profile-tables.png)
-
-### ML Studio — model configuration
+### ML Studio — model configuration (steps 1–4)
 ![ML Studio config](screenshots/ml-studio-config.png)
 
-### ML Studio — results and feature importances
+### ML Studio — performance metrics and feature importances
 ![ML Studio results](screenshots/ml-studio-results.png)
 
-### Remote Database — multi-connector support
+### Remote Database — multi-connector support (PostgreSQL, MySQL, Snowflake, BigQuery, MSSQL)
 ![Remote DB connector](screenshots/remote-db-connector.png)
 
-### Chat connected to PostgreSQL
-![PostgreSQL chat](screenshots/chat-postgresql.png)
+### Autonomous Mode — execution plan on PostgreSQL database
+![Autonomous analysis](screenshots/autonomous.png)
 
 ## Features
 
