@@ -23,12 +23,46 @@ MODEL = "claude-sonnet-4-6"
 
 # ── System prompt ─────────────────────────────────────────────────────────────
 
+def _dialect(db_path: str) -> str:
+    u = db_path.lower()
+    if u.startswith(("postgresql://", "postgres://")):
+        return "postgresql"
+    if u.startswith("mysql"):
+        return "mysql"
+    if u.startswith("snowflake://"):
+        return "snowflake"
+    if u.startswith("bigquery://"):
+        return "bigquery"
+    if u.startswith(("mssql", "sqlserver")):
+        return "mssql"
+    return "duckdb"
+
+
+_DATE_HINT = {
+    "duckdb":     "DATE_TRUNC('month', col) or strftime('%Y-%m', col)",
+    "postgresql": "DATE_TRUNC('month', col)",
+    "mysql":      "DATE_FORMAT(col, '%Y-%m')",
+    "snowflake":  "DATE_TRUNC('month', col)",
+    "bigquery":   "DATE_TRUNC(col, MONTH)",
+    "mssql":      "FORMAT(col, 'yyyy-MM')",
+}
+
+_QUOTE_HINT = {
+    "mysql":    "Wrap identifiers in back-ticks (`name`).",
+    "bigquery": "Wrap identifiers in back-ticks (`name`).",
+}
+
+
 def _build_system_prompt(db_path: str) -> str:
     schema = get_schema(db_path)
     skill_names = ", ".join(registry.names())
+    dialect = _dialect(db_path)
+    date_hint = _DATE_HINT.get(dialect, _DATE_HINT["duckdb"])
+    quote_hint = _QUOTE_HINT.get(dialect, 'Wrap names in double-quotes if they contain spaces.')
     return f"""You are DataLens AI, an intelligent data analytics agent with full data science capabilities.
 
-DATABASE SCHEMA:
+DATABASE: {dialect.upper()}
+SCHEMA:
 {schema}
 
 You have {len(registry.all())} tools: {skill_names}
@@ -51,9 +85,9 @@ MACHINE LEARNING:
 
 RULES:
 - Use exact table/column names from the schema above.
-- Wrap names in double-quotes if they contain spaces.
+- {quote_hint}
 - For ML: call select_features before run_ml unless features are explicitly specified.
-- For date grouping use DATE_TRUNC('month', col) or strftime('%Y-%m', col).
+- For date grouping use {date_hint}.
 - Never invent data. Only report what tools return.
 - Keep answers concise: lead with the key insight, then supporting numbers.
 
@@ -267,11 +301,15 @@ def run_autonomous(goal: str, db_path: str, memory=None, on_update=None) -> dict
     synthesis = client.messages.create(
         model=MODEL,
         max_tokens=1000,
-        system="You are a senior data analyst writing a concise executive summary.",
+        system="You are a senior data analyst writing a concise executive summary. Never use emojis. Never use the dollar sign — write USD or plain numbers instead.",
         messages=[{"role": "user", "content": (
             f"Goal: {goal}\n\nAll steps completed. Results:\n{results_summary}\n\n"
-            "Write a 3-5 sentence executive summary: key findings, model performance if any, "
-            "and one actionable recommendation."
+            "Write an executive summary using only Markdown bullet points (no prose paragraphs). "
+            "Structure it as:\n"
+            "**Key Findings**\n- bullet per finding\n\n"
+            "**Model Performance** (if ML was run)\n- bullet per metric\n\n"
+            "**Recommendation**\n- one clear actionable bullet\n\n"
+            "Keep each bullet to one concise sentence. No introductory or closing sentences."
         )}],
     )
     summary = synthesis.content[0].text.strip()

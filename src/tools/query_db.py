@@ -17,20 +17,20 @@ DEMO_DB_PATH = str(Path(__file__).parent.parent.parent / "data" / "ecommerce.db"
 def get_schema(db_path: str) -> str:
     """Introspect all tables and return a human-readable schema string."""
     try:
-        conn = duckdb.connect(db_path)
-        tables = [row[0] for row in conn.execute("SHOW TABLES").fetchall()]
+        conn = get_connector(db_path)
+        tables = conn.list_tables()
         if not tables:
             conn.close()
             return "No tables found in database."
 
         lines = []
         for table in tables:
-            cols = conn.execute(f'DESCRIBE "{table}"').fetchall()
-            row_count = conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            cols = conn.describe_table(table)
+            row_count = conn.count_rows(table)
             lines.append(f"Table: {table}  ({row_count:,} rows)")
             lines.append("Columns:")
-            for col in cols:
-                lines.append(f"  {col[0]:<25} {col[1]}")
+            for col_name, col_type in cols:
+                lines.append(f"  {col_name:<25} {col_type}")
             lines.append("")
 
         conn.close()
@@ -42,8 +42,8 @@ def get_schema(db_path: str) -> str:
 def run_query(sql: str, db_path: str) -> dict:
     """Execute a SQL query and return results as a list of dicts."""
     try:
-        conn = duckdb.connect(db_path)
-        result = conn.execute(sql).fetchdf()
+        conn = get_connector(db_path)
+        result = conn.fetchdf(sql)
         conn.close()
         return {
             "success": True,

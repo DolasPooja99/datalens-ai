@@ -82,6 +82,9 @@ with st.sidebar:
 
     if st.button("Use demo database", use_container_width=True):
         if st.session_state.db_path != DEMO_DB_PATH:
+            for k in list(st.session_state.keys()):
+                if k.startswith("schema_cache_"):
+                    del st.session_state[k]
             for k in ("upload_key", "profile_cache", "profile_cache_key", "ml_fs_result"):
                 st.session_state.pop(k, None)
             st.session_state.update({
@@ -105,6 +108,9 @@ with st.sidebar:
                 ext  = Path(uploaded.name).suffix.lower()
                 db_p = (create_db_from_csv(uploaded.read(), stem)
                         if ext == ".csv" else save_uploaded_db(uploaded.read(), uploaded.name))
+            for k in list(st.session_state.keys()):
+                if k.startswith("schema_cache_"):
+                    del st.session_state[k]
             for k in ("profile_cache", "profile_cache_key", "ml_fs_result"):
                 st.session_state.pop(k, None)
             st.session_state.update({
@@ -116,47 +122,105 @@ with st.sidebar:
             st.rerun()
 
     with st.expander("Browse schema"):
-        st.code(get_schema(st.session_state.db_path), language="text")
+        _schema_key = f"schema_cache_{st.session_state.db_path}"
+        if _schema_key not in st.session_state:
+            st.session_state[_schema_key] = get_schema(st.session_state.db_path)
+        st.code(st.session_state[_schema_key], language="text")
 
     st.divider()
 
     with st.expander("Connect to remote database"):
-        _DIALECTS = {
-            "PostgreSQL": ("postgresql://user:password@host:5432/dbname", None),
-            "MySQL":      ("mysql+pymysql://user:password@host:3306/dbname", None),
-            "Snowflake":  ("snowflake://user:password@account/database/schema?warehouse=wh",
-                           "account = orgname-accountname, e.g. xy12345.us-east-1"),
-            "BigQuery":   ("bigquery://project-id/dataset-id",
-                           "Needs: gcloud auth application-default login"),
-        }
-        dialect = st.selectbox("Dialect", list(_DIALECTS.keys()), key="remote_dialect")
-        ph, tip = _DIALECTS[dialect]
-        if tip:
-            st.caption(tip)
-        conn_str = st.text_input("Connection string", placeholder=ph,
-                                 type="password", key="remote_conn_str")
-        if st.button("Connect", key="remote_connect", use_container_width=True):
-            if not conn_str.strip():
-                st.error("Enter a connection string first.")
+        db_type = st.selectbox(
+            "Database type",
+            ["PostgreSQL", "MySQL", "Snowflake", "BigQuery", "MS SQL Server"],
+            key="remote_db_type",
+        )
+        use_url = st.toggle("Use connection string directly", key="remote_use_url")
+
+        _built_url = ""
+
+        if use_url:
+            _placeholders = {
+                "PostgreSQL":    "postgresql://user:password@host:5432/dbname",
+                "MySQL":         "mysql+pymysql://user:password@host:3306/dbname",
+                "Snowflake":     "snowflake://user:password@account/database/schema?warehouse=wh",
+                "BigQuery":      "bigquery://project-id/dataset-id",
+                "MS SQL Server": "mssql+pyodbc://user:password@host:1433/dbname?driver=ODBC+Driver+17+for+SQL+Server",
+            }
+            if db_type == "Snowflake":
+                st.caption("account = orgname-accountname, e.g. xy12345.us-east-1")
+            elif db_type == "BigQuery":
+                st.caption("Requires: gcloud auth application-default login")
+            _built_url = st.text_input(
+                "Connection string",
+                placeholder=_placeholders[db_type],
+                type="password",
+                key="remote_conn_str",
+            )
+        else:
+            if db_type in ("PostgreSQL", "MySQL", "MS SQL Server"):
+                _default_port = {"PostgreSQL": 5432, "MySQL": 3306, "MS SQL Server": 1433}
+                _h = st.text_input("Host", key="r_host", placeholder="db.example.com")
+                _p = st.number_input("Port", value=_default_port[db_type], key="r_port")
+                _d = st.text_input("Database", key="r_db")
+                _u = st.text_input("Username", key="r_user")
+                _pw = st.text_input("Password", type="password", key="r_pass")
+                if db_type == "PostgreSQL":
+                    _built_url = f"postgresql://{_u}:{_pw}@{_h}:{int(_p)}/{_d}"
+                elif db_type == "MySQL":
+                    _built_url = f"mysql+pymysql://{_u}:{_pw}@{_h}:{int(_p)}/{_d}"
+                else:
+                    _built_url = (
+                        f"mssql+pyodbc://{_u}:{_pw}@{_h}:{int(_p)}/{_d}"
+                        "?driver=ODBC+Driver+17+for+SQL+Server"
+                    )
+            elif db_type == "Snowflake":
+                st.caption("account = orgname-accountname, e.g. xy12345.us-east-1")
+                _sf_user  = st.text_input("Username", key="r_sf_user")
+                _sf_pass  = st.text_input("Password", type="password", key="r_sf_pass")
+                _sf_acct  = st.text_input("Account", key="r_sf_acct", placeholder="xy12345.us-east-1")
+                _sf_db    = st.text_input("Database", key="r_sf_db")
+                _sf_schema = st.text_input("Schema", key="r_sf_schema", value="PUBLIC")
+                _sf_wh    = st.text_input("Warehouse", key="r_sf_wh")
+                _built_url = (
+                    f"snowflake://{_sf_user}:{_sf_pass}@{_sf_acct}"
+                    f"/{_sf_db}/{_sf_schema}?warehouse={_sf_wh}"
+                )
+            else:  # BigQuery
+                st.caption("Requires: gcloud auth application-default login")
+                _bq_proj    = st.text_input("Project ID", key="r_bq_proj")
+                _bq_dataset = st.text_input("Dataset", key="r_bq_ds")
+                _built_url  = f"bigquery://{_bq_proj}/{_bq_dataset}"
+
+        if st.button("Test & Connect", key="remote_connect", use_container_width=True):
+            url = _built_url.strip() if use_url else _built_url
+            if not url or url.endswith("//") or (not use_url and not url.replace("://", "")):
+                st.error("Fill in all connection fields first.")
             else:
                 with st.spinner("Connecting…"):
                     try:
+                        import time as _time
                         from tools.connector import get_connector as _gc
-                        _c = _gc(conn_str.strip())
+                        _c = _gc(url)
                         tbls = _c.list_tables()
                         _c.close()
-                        hint = conn_str.strip().split("@")[-1][:38]
-                        for k in ("upload_key", "profile_cache", "profile_cache_key"):
+                        label = url.split("@")[-1][:40] if "@" in url else url[:40]
+                        db_name = url.rstrip("/").split("/")[-1].split("?")[0]
+                        for k in list(st.session_state.keys()):
+                            if k.startswith("schema_cache_"):
+                                del st.session_state[k]
+                        for k in ("upload_key", "profile_cache", "profile_cache_key", "ml_fs_result"):
                             st.session_state.pop(k, None)
                         st.session_state.update({
-                            "db_path":  conn_str.strip(),
-                            "db_label": f"{dialect}: {hint}",
+                            "db_path":  url,
+                            "db_label": f"{db_type}: {label}",
                             "messages": [],
                         })
-                        st.success(f"Connected — {len(tbls)} table(s) found.")
+                        st.success(f"Connected to DB: {db_name} — {len(tbls)} table(s) found.")
+                        _time.sleep(10)
                         st.rerun()
                     except Exception as ex:
-                        st.error(f"Connection failed: {ex}\n\nCheck host, credentials, and network access.")
+                        st.error(f"Connection failed: {ex}")
 
     st.divider()
 
@@ -335,37 +399,44 @@ elif nav == "Data Profile":
 
     st.divider()
 
-    # ── Charts: nulls + correlations ─────────────────────────────────────────
-    chart_l, chart_r = st.columns(2)
+    # ── Missing values chart ──────────────────────────────────────────────────
+    null_data = {c: s["null_pct"] for c, s in prof["columns"].items() if s["null_pct"] > 0}
+    if null_data:
+        st.subheader("Missing values (%)")
+        fig_null = px.bar(
+            x=list(null_data.keys()), y=list(null_data.values()),
+            labels={"x": "Column", "y": "Missing %"},
+            color=list(null_data.values()),
+            color_continuous_scale="Oranges",
+        )
+        fig_null.update_layout(showlegend=False, coloraxis_showscale=False)
+        st.plotly_chart(plotly_defaults(fig_null, 260), use_container_width=True)
+    else:
+        st.success("No missing values — this table is complete.")
 
-    with chart_l:
-        null_data = {c: s["null_pct"] for c, s in prof["columns"].items() if s["null_pct"] > 0}
-        if null_data:
-            st.subheader("Missing values (%)")
-            fig_null = px.bar(
-                x=list(null_data.keys()), y=list(null_data.values()),
-                labels={"x": "Column", "y": "Missing %"},
-                color=list(null_data.values()),
-                color_continuous_scale="Oranges",
-            )
-            fig_null.update_layout(showlegend=False, coloraxis_showscale=False)
-            st.plotly_chart(plotly_defaults(fig_null, 260), use_container_width=True)
-        else:
-            st.success("No missing values — this table is complete.")
-
-    with chart_r:
-        if prof["correlations"]:
-            st.subheader("Correlations")
-            corr = prof["correlations"]
-            keys = list(corr.keys())
-            z    = [[corr[r].get(c, 0) for c in keys] for r in keys]
-            fig_c = go.Figure(go.Heatmap(
-                z=z, x=keys, y=keys,
-                colorscale="RdBu", zmid=0, zmin=-1, zmax=1,
-                text=[[f"{v:.2f}" for v in row] for row in z],
-                texttemplate="%{text}",
-            ))
-            st.plotly_chart(plotly_defaults(fig_c, 260), use_container_width=True)
+    # ── Correlations (full width) ─────────────────────────────────────────────
+    if prof["correlations"]:
+        st.subheader("Correlations")
+        corr = prof["correlations"]
+        keys = list(corr.keys())
+        z    = [[corr[r].get(c, 0) for c in keys] for r in keys]
+        n = len(keys)
+        cell_size = max(50, min(70, 700 // n))
+        fig_c = go.Figure(go.Heatmap(
+            z=z, x=keys, y=keys,
+            colorscale="RdBu", zmid=0, zmin=-1, zmax=1,
+            text=[[f"{v:.2f}" for v in row] for row in z],
+            texttemplate="%{text}",
+            textfont={"size": 11},
+        ))
+        fig_c.update_layout(
+            template="plotly_white",
+            height=n * cell_size + 180,
+            margin=dict(t=20, b=140, l=140, r=20),
+            xaxis=dict(tickangle=-45, tickfont=dict(size=12)),
+            yaxis=dict(tickfont=dict(size=12)),
+        )
+        st.plotly_chart(fig_c, use_container_width=True, config={"displayModeBar": False})
 
     st.divider()
 
