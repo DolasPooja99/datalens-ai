@@ -2,6 +2,32 @@
 
 An autonomous data analytics agent built with Claude AI and Streamlit. Upload any SQLite or DuckDB database and ask questions in plain English — the agent queries, visualises, profiles, cleans, and models your data automatically.
 
+## Screenshots
+
+### Chat — natural language queries with auto-generated charts
+![Chat with chart](screenshots/chat-chart.png)
+
+### Chat — structured table answers
+![Chat with table](screenshots/chat-table.png)
+
+### Data Profile — correlation heatmap
+![Correlation heatmap](screenshots/data-profile-correlation.png)
+
+### Data Profile — table selector
+![Data profile tables](screenshots/data-profile-tables.png)
+
+### ML Studio — model configuration
+![ML Studio config](screenshots/ml-studio-config.png)
+
+### ML Studio — results and feature importances
+![ML Studio results](screenshots/ml-studio-results.png)
+
+### Remote Database — multi-connector support
+![Remote DB connector](screenshots/remote-db-connector.png)
+
+### Chat connected to PostgreSQL
+![PostgreSQL chat](screenshots/chat-postgresql.png)
+
 ## Features
 
 - **Chat interface** — ask questions in natural language, get SQL results and charts
