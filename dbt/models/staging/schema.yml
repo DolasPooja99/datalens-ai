@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: >
+      Cleaned and typed staging layer for raw orders.
+      Casts types, computes derived date/revenue columns, and filters invalid rows.
+    columns:
+      - name: order_id
+        description: Unique order identifier
+        tests:
+          - not_null
+          - unique
+
+      - name: order_date
+        description: Date the order was placed
+        tests:
+          - not_null
+
+      - name: category
+        description: Product category
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['Electronics', 'Clothing', 'Home & Kitchen', 'Books', 'Sports', 'Beauty']
+
+      - name: region
+        description: Sales region
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['North', 'South', 'East', 'West']
+
+      - name: status
+        description: Order status
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['Completed', 'Returned', 'Pending', 'Cancelled']
+
+      - name: quantity
+        description: Units ordered (must be positive)
+        tests:
+          - not_null
+
+      - name: unit_price
+        description: Price per unit in USD (must be positive)
+        tests:
+          - not_null
+
+      - name: revenue
+        description: Net revenue after discount
+        tests:
+          - not_null

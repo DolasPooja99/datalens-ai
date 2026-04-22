@@ -1,0 +1,38 @@
+version: 2
+
+models:
+  - name: mart_category_performance
+    description: Monthly revenue, volume, discount, and return rate per product category.
+    columns:
+      - name: category
+        tests: [not_null]
+      - name: order_month
+        tests: [not_null]
+      - name: total_revenue
+        tests: [not_null]
+
+  - name: mart_monthly_trends
+    description: Month-level KPIs — orders, revenue, discounts, completion and loss rates.
+    columns:
+      - name: order_month
+        tests: [not_null, unique]
+      - name: net_revenue
+        tests: [not_null]
+
+  - name: mart_customer_ltv
+    description: >
+      One row per customer with lifetime value, order history, lifespan,
+      and an LTV-quartile segment label (High/Mid/Low Value, At Risk).
+    columns:
+      - name: customer_id
+        tests: [not_null, unique]
+      - name: lifetime_value
+        tests: [not_null]
+
+  - name: mart_regional_performance
+    description: Revenue and order-status breakdown by region × category.
+    columns:
+      - name: region
+        tests: [not_null]
+      - name: category
+        tests: [not_null]
